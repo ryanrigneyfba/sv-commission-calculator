@@ -1,0 +1,521 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Commission Calculator | Stay Viral</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&family=Playfair+Display:wght@500;600;700&display=swap" rel="stylesheet">
+  <script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+  <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  <style>
+    :root {
+      --bg-primary: #0a0a0b;
+      --bg-secondary: #111113;
+      --bg-card: #161618;
+      --bg-card-hover: #1c1c1f;
+      --text-primary: #ffffff;
+      --text-secondary: #a1a1aa;
+      --text-muted: #71717a;
+      --accent: #ff6b35;
+      --accent-light: #ff8c5a;
+      --accent-glow: rgba(255, 107, 53, 0.15);
+      --border: rgba(255, 255, 255, 0.08);
+      --border-light: rgba(255, 255, 255, 0.12);
+    }
+    
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    
+    body {
+      font-family: 'Instrument Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+      background: var(--bg-primary);
+      min-height: 100vh;
+      color: var(--text-primary);
+    }
+  </style>
+</head>
+<body>
+  <div id="root"></div>
+  <script type="text/babel">
+    const { useState, useCallback, useEffect } = React;
+
+    const CommissionCalculator = () => {
+      const [hyrosData, setHyrosData] = useState(null);
+      const [kajabiData, setKajabiData] = useState(null);
+      const [results, setResults] = useState(null);
+      const [dragOver, setDragOver] = useState({ hyros: false, kajabi: false });
+      const [showInstructions, setShowInstructions] = useState(false);
+
+      const knownNames = ['anna', 'dom', 'jianna', 'makayla', 'michael', 'sophia', 'sophie', 'sofia', 'ronan', 'diddy'];
+
+      const extractName = (source) => {
+        if (!source || source === '-') return null;
+        const sourceLower = source.toLowerCase();
+        
+        const match = source.match(/^([A-Za-z]+)\s*\|/);
+        if (match) {
+          const potentialName = match[1].trim().toLowerCase();
+          if (knownNames.includes(potentialName)) {
+            return potentialName.charAt(0).toUpperCase() + potentialName.slice(1);
+          }
+        }
+        
+        for (const name of knownNames) {
+          const regex = new RegExp(`\\b${name}\\b`, 'i');
+          if (regex.test(sourceLower)) {
+            return name.charAt(0).toUpperCase() + name.slice(1);
+          }
+        }
+        return null;
+      };
+
+      const hasBroadNoName = (source) => {
+        if (!source || source === '-') return false;
+        const sourceLower = source.toLowerCase();
+        if (!sourceLower.includes('broad')) return false;
+        for (const name of knownNames) {
+          const regex = new RegExp(`\\b${name}\\b`, 'i');
+          if (regex.test(sourceLower)) return false;
+        }
+        return true;
+      };
+
+      const parseCSV = (text) => {
+        const lines = text.trim().split('\n');
+        const headers = lines[0].split(',').map(h => h.trim().replace(/^"|"$/g, ''));
+        return lines.slice(1).map(line => {
+          const values = [];
+          let current = '';
+          let inQuotes = false;
+          for (let i = 0; i < line.length; i++) {
+            const char = line[i];
+            if (char === '"') {
+              inQuotes = !inQuotes;
+            } else if (char === ',' && !inQuotes) {
+              values.push(current.trim());
+              current = '';
+            } else {
+              current += char;
+            }
+          }
+          values.push(current.trim());
+          const obj = {};
+          headers.forEach((h, i) => obj[h] = values[i] || '');
+          return obj;
+        });
+      };
+
+      const processFiles = useCallback(() => {
+        if (!hyrosData || !kajabiData) return;
+
+        const hyrosResults = {};
+        const kajabiResults = {};
+        const allEmails = {};
+
+        hyrosData.forEach(row => {
+          const income = parseFloat(row['Income']) || 0;
+          const lastSource = row['Last Source'] || '';
+          const originSource = row['Origin Source'] || '';
+
+          let name = null;
+          if (lastSource && lastSource !== '-') name = extractName(lastSource);
+          if (!name && originSource && originSource !== '-') name = extractName(originSource);
+          if (!name && (hasBroadNoName(lastSource) || hasBroadNoName(originSource))) name = 'Jianna';
+
+          if (name && income > 0) {
+            if (!hyrosResults[name]) hyrosResults[name] = { sales: 0, commission: 0 };
+            hyrosResults[name].sales += 1;
+            hyrosResults[name].commission += income * 0.05;
+          }
+        });
+
+        const nameMapping = {
+          'jianna capri': 'Jianna',
+          'jianna': 'Jianna',
+          'anna': 'Anna',
+          'sophia': 'Sophia',
+          'sophia ericksen': 'Sophia',
+          'sophie': 'Sophie',
+          'makayla overland': 'Makayla',
+          'adiamond baker': 'Adiamond Baker',
+          'stephen didamo': 'Stephen DiDamo',
+          'farrah sharpe': 'Farrah Sharpe',
+          'ronan': 'Ronan',
+        };
+
+        kajabiData.forEach(row => {
+          const affiliateName = (row['Affiliate Name'] || '').trim();
+          const paypalEmail = (row['PayPal Email'] || '').trim();
+          const normalized = nameMapping[affiliateName.toLowerCase()] || affiliateName;
+          if (paypalEmail) allEmails[normalized] = paypalEmail;
+        });
+
+        kajabiData.forEach(row => {
+          const affiliateName = (row['Affiliate Name'] || '').trim();
+          const commission = parseFloat(row['Commission']) || 0;
+          const rate = row['Commission Rate'] || '';
+
+          if (rate !== '25') return;
+
+          const normalized = nameMapping[affiliateName.toLowerCase()] || affiliateName;
+          if (normalized && commission > 0) {
+            if (!kajabiResults[normalized]) kajabiResults[normalized] = { sales: 0, commission: 0 };
+            kajabiResults[normalized].sales += 1;
+            kajabiResults[normalized].commission += commission;
+          }
+        });
+
+        const allNames = new Set([...Object.keys(hyrosResults), ...Object.keys(kajabiResults)]);
+        const combined = [];
+
+        allNames.forEach(name => {
+          const hyros = hyrosResults[name] || { sales: 0, commission: 0 };
+          const kajabi = kajabiResults[name] || { sales: 0, commission: 0 };
+          combined.push({
+            name,
+            hyrosSales: hyros.sales,
+            hyrosCommission: hyros.commission,
+            kajabiSales: kajabi.sales,
+            kajabiCommission: kajabi.commission,
+            totalSales: hyros.sales + kajabi.sales,
+            totalCommission: hyros.commission + kajabi.commission,
+            email: allEmails[name] || ''
+          });
+        });
+
+        combined.sort((a, b) => b.totalCommission - a.totalCommission);
+        setResults(combined);
+      }, [hyrosData, kajabiData]);
+
+      useEffect(() => {
+        if (hyrosData && kajabiData) processFiles();
+      }, [hyrosData, kajabiData, processFiles]);
+
+      const handleFile = (file, type) => {
+        const reader = new FileReader();
+        reader.onload = (e) => {
+          const data = parseCSV(e.target.result);
+          if (type === 'hyros') setHyrosData(data);
+          else setKajabiData(data);
+        };
+        reader.readAsText(file);
+      };
+
+      const handleDrop = (e, type) => {
+        e.preventDefault();
+        setDragOver({ ...dragOver, [type]: false });
+        const file = e.dataTransfer.files[0];
+        if (file) handleFile(file, type);
+      };
+
+      const handleDragOver = (e, type) => {
+        e.preventDefault();
+        setDragOver({ ...dragOver, [type]: true });
+      };
+
+      const handleDragLeave = (type) => {
+        setDragOver({ ...dragOver, [type]: false });
+      };
+
+      const exportCSV = () => {
+        if (!results) return;
+        const headers = ['Name', 'Hyros Sales', 'Hyros Commission (5%)', 'Kajabi Sales', 'Kajabi Commission (25%)', 'Total Sales', 'Total Commission', 'Payment Email'];
+        const rows = results.map(r => [
+          r.name,
+          r.hyrosSales,
+          `$${r.hyrosCommission.toFixed(2)}`,
+          r.kajabiSales,
+          `$${r.kajabiCommission.toFixed(2)}`,
+          r.totalSales,
+          `$${r.totalCommission.toFixed(2)}`,
+          r.email
+        ]);
+        const csv = [headers, ...rows].map(row => row.join(',')).join('\n');
+        const blob = new Blob([csv], { type: 'text/csv' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `commissions_${new Date().toISOString().slice(0, 7)}.csv`;
+        a.click();
+      };
+
+      const resetCalculator = () => {
+        setHyrosData(null);
+        setKajabiData(null);
+        setResults(null);
+      };
+
+      const formatCurrency = (amount) => `$${amount.toFixed(2)}`;
+
+      const totalCommission = results?.reduce((sum, r) => sum + r.totalCommission, 0) || 0;
+      const totalSales = results?.reduce((sum, r) => sum + r.totalSales, 0) || 0;
+
+      return (
+        <div style={{
+          minHeight: '100vh',
+          background: 'var(--bg-primary)',
+          padding: '40px 20px',
+          position: 'relative'
+        }}>
+          {/* Background glow */}
+          <div style={{
+            position: 'absolute',
+            top: 0,
+            left: '50%',
+            transform: 'translateX(-50%)',
+            width: '100%',
+            height: '500px',
+            background: 'radial-gradient(ellipse at center top, var(--accent-glow) 0%, transparent 60%)',
+            pointerEvents: 'none'
+          }} />
+
+          <div style={{ maxWidth: '1200px', margin: '0 auto', position: 'relative', zIndex: 1 }}>
+            {/* Header */}
+            <div style={{ textAlign: 'center', marginBottom: '40px' }}>
+              <div style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '12px',
+                marginBottom: '24px'
+              }}>
+                <div style={{
+                  width: '44px',
+                  height: '44px',
+                  background: 'linear-gradient(135deg, #ff6b35 0%, #f7931e 100%)',
+                  borderRadius: '12px',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  fontWeight: '700',
+                  fontSize: '1.1rem'
+                }}>SV</div>
+                <span style={{ fontWeight: '600', fontSize: '1.25rem' }}>Stay Viral</span>
+              </div>
+              
+              <h1 style={{
+                fontFamily: "'Playfair Display', serif",
+                fontSize: '48px',
+                fontWeight: '600',
+                marginBottom: '12px',
+                letterSpacing: '-0.5px'
+              }}>
+                Commission Calculator
+              </h1>
+              <p style={{ color: 'var(--text-secondary)', fontSize: '17px', maxWidth: '500px', margin: '0 auto' }}>
+                Upload your monthly exports to calculate affiliate commissions
+              </p>
+            </div>
+
+            {/* Instructions Toggle */}
+            <div style={{ textAlign: 'center', marginBottom: '32px' }}>
+              <button
+                onClick={() => setShowInstructions(!showInstructions)}
+                style={{
+                  background: 'var(--bg-card)',
+                  border: '1px solid var(--border-light)',
+                  borderRadius: '100px',
+                  padding: '10px 20px',
+                  color: 'var(--text-secondary)',
+                  fontSize: '14px',
+                  cursor: 'pointer',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '8px',
+                  transition: 'all 0.2s ease'
+                }}
+              >
+                <span style={{ fontSize: '16px' }}>📋</span>
+                {showInstructions ? 'Hide Instructions' : 'How to Export Files'}
+                <span style={{ 
+                  transform: showInstructions ? 'rotate(180deg)' : 'rotate(0deg)',
+                  transition: 'transform 0.2s ease',
+                  fontSize: '10px'
+                }}>▼</span>
+              </button>
+            </div>
+
+            {/* Instructions Panel */}
+            {showInstructions && (
+              <div style={{
+                background: 'var(--bg-card)',
+                border: '1px solid var(--border-light)',
+                borderRadius: '16px',
+                padding: '32px',
+                marginBottom: '32px',
+                display: 'grid',
+                gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))',
+                gap: '32px'
+              }}>
+                <div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '16px' }}>
+                    <div style={{ width: '36px', height: '36px', background: 'linear-gradient(135deg, #3b82f6 0%, #1d4ed8 100%)', borderRadius: '10px', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '18px' }}>📊</div>
+                    <h3 style={{ fontWeight: '600', fontSize: '18px' }}>Hyros Export</h3>
+                  </div>
+                  <ol style={{ color: 'var(--text-secondary)', fontSize: '15px', lineHeight: '1.8', paddingLeft: '20px' }}>
+                    <li>Go to the <strong style={{ color: 'var(--text-primary)' }}>Sales</strong> tab</li>
+                    <li>Filter by the desired date range</li>
+                    <li>Click <strong style={{ color: 'var(--text-primary)' }}>Export</strong></li>
+                  </ol>
+                </div>
+                <div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '16px' }}>
+                    <div style={{ width: '36px', height: '36px', background: 'linear-gradient(135deg, #8b5cf6 0%, #6d28d9 100%)', borderRadius: '10px', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '18px' }}>📈</div>
+                    <h3 style={{ fontWeight: '600', fontSize: '18px' }}>Kajabi Export</h3>
+                  </div>
+                  <ol style={{ color: 'var(--text-secondary)', fontSize: '15px', lineHeight: '1.8', paddingLeft: '20px' }}>
+                    <li>Go to the <strong style={{ color: 'var(--text-primary)' }}>Affiliates</strong> tab</li>
+                    <li>Filter by the desired date range</li>
+                    <li>Click <strong style={{ color: 'var(--text-primary)' }}>Export</strong></li>
+                  </ol>
+                </div>
+                <div style={{ gridColumn: '1 / -1', background: 'rgba(255, 107, 53, 0.1)', border: '1px solid rgba(255, 107, 53, 0.2)', borderRadius: '12px', padding: '16px 20px', display: 'flex', alignItems: 'center', gap: '12px' }}>
+                  <span style={{ fontSize: '20px' }}>⚠️</span>
+                  <p style={{ color: 'var(--accent-light)', fontSize: '14px', margin: 0 }}>
+                    <strong>If the total shows $0.00</strong> — you uploaded the wrong file. Make sure you're exporting from the correct tabs.
+                  </p>
+                </div>
+              </div>
+            )}
+
+            {/* Upload Section */}
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: '24px', marginBottom: '40px' }}>
+              {/* Hyros Upload */}
+              <div
+                onDrop={(e) => handleDrop(e, 'hyros')}
+                onDragOver={(e) => handleDragOver(e, 'hyros')}
+                onDragLeave={() => handleDragLeave('hyros')}
+                onClick={() => document.getElementById('hyros-input').click()}
+                style={{
+                  background: dragOver.hyros ? 'rgba(59, 130, 246, 0.1)' : 'var(--bg-card)',
+                  border: `2px dashed ${hyrosData ? '#3b82f6' : dragOver.hyros ? '#3b82f6' : 'var(--border-light)'}`,
+                  borderRadius: '16px', padding: '48px 32px', textAlign: 'center', cursor: 'pointer', transition: 'all 0.3s ease'
+                }}
+              >
+                <input id="hyros-input" type="file" accept=".csv" onChange={(e) => e.target.files[0] && handleFile(e.target.files[0], 'hyros')} style={{ display: 'none' }} />
+                <div style={{ width: '64px', height: '64px', background: hyrosData ? 'linear-gradient(135deg, #3b82f6 0%, #1d4ed8 100%)' : 'var(--bg-secondary)', borderRadius: '16px', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 20px', fontSize: '28px' }}>
+                  {hyrosData ? '✓' : '📊'}
+                </div>
+                <h3 style={{ fontWeight: '600', fontSize: '18px', marginBottom: '8px', color: hyrosData ? '#3b82f6' : 'var(--text-primary)' }}>
+                  {hyrosData ? 'Hyros Data Loaded' : 'Hyros Export'}
+                </h3>
+                <p style={{ color: 'var(--text-muted)', fontSize: '14px' }}>{hyrosData ? `${hyrosData.length} rows loaded` : 'Drop CSV or click to upload'}</p>
+                <p style={{ color: 'var(--text-muted)', fontSize: '12px', marginTop: '8px' }}>5% commission on ad-tracked revenue</p>
+              </div>
+
+              {/* Kajabi Upload */}
+              <div
+                onDrop={(e) => handleDrop(e, 'kajabi')}
+                onDragOver={(e) => handleDragOver(e, 'kajabi')}
+                onDragLeave={() => handleDragLeave('kajabi')}
+                onClick={() => document.getElementById('kajabi-input').click()}
+                style={{
+                  background: dragOver.kajabi ? 'rgba(139, 92, 246, 0.1)' : 'var(--bg-card)',
+                  border: `2px dashed ${kajabiData ? '#8b5cf6' : dragOver.kajabi ? '#8b5cf6' : 'var(--border-light)'}`,
+                  borderRadius: '16px', padding: '48px 32px', textAlign: 'center', cursor: 'pointer', transition: 'all 0.3s ease'
+                }}
+              >
+                <input id="kajabi-input" type="file" accept=".csv" onChange={(e) => e.target.files[0] && handleFile(e.target.files[0], 'kajabi')} style={{ display: 'none' }} />
+                <div style={{ width: '64px', height: '64px', background: kajabiData ? 'linear-gradient(135deg, #8b5cf6 0%, #6d28d9 100%)' : 'var(--bg-secondary)', borderRadius: '16px', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 20px', fontSize: '28px' }}>
+                  {kajabiData ? '✓' : '📈'}
+                </div>
+                <h3 style={{ fontWeight: '600', fontSize: '18px', marginBottom: '8px', color: kajabiData ? '#8b5cf6' : 'var(--text-primary)' }}>
+                  {kajabiData ? 'Kajabi Data Loaded' : 'Kajabi Export'}
+                </h3>
+                <p style={{ color: 'var(--text-muted)', fontSize: '14px' }}>{kajabiData ? `${kajabiData.length} rows loaded` : 'Drop CSV or click to upload'}</p>
+                <p style={{ color: 'var(--text-muted)', fontSize: '12px', marginTop: '8px' }}>25% commission on affiliate link sales</p>
+              </div>
+            </div>
+
+            {/* Results */}
+            {results && (
+              <div style={{ background: 'var(--bg-card)', borderRadius: '20px', padding: '32px', border: '1px solid var(--border-light)' }}>
+                {/* Summary Cards */}
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '20px', marginBottom: '32px' }}>
+                  <div style={{ background: 'linear-gradient(135deg, rgba(255, 107, 53, 0.15) 0%, rgba(255, 107, 53, 0.05) 100%)', borderRadius: '16px', padding: '28px', border: '1px solid rgba(255, 107, 53, 0.2)' }}>
+                    <p style={{ color: 'var(--text-secondary)', margin: '0 0 8px', fontSize: '14px', fontWeight: '500' }}>Total Commission</p>
+                    <p style={{ fontFamily: "'Playfair Display', serif", color: 'var(--accent)', margin: 0, fontSize: '36px', fontWeight: '600' }}>{formatCurrency(totalCommission)}</p>
+                  </div>
+                  <div style={{ background: 'linear-gradient(135deg, rgba(59, 130, 246, 0.15) 0%, rgba(59, 130, 246, 0.05) 100%)', borderRadius: '16px', padding: '28px', border: '1px solid rgba(59, 130, 246, 0.2)' }}>
+                    <p style={{ color: 'var(--text-secondary)', margin: '0 0 8px', fontSize: '14px', fontWeight: '500' }}>Total Sales</p>
+                    <p style={{ fontFamily: "'Playfair Display', serif", color: '#3b82f6', margin: 0, fontSize: '36px', fontWeight: '600' }}>{totalSales}</p>
+                  </div>
+                  <div style={{ background: 'linear-gradient(135deg, rgba(139, 92, 246, 0.15) 0%, rgba(139, 92, 246, 0.05) 100%)', borderRadius: '16px', padding: '28px', border: '1px solid rgba(139, 92, 246, 0.2)' }}>
+                    <p style={{ color: 'var(--text-secondary)', margin: '0 0 8px', fontSize: '14px', fontWeight: '500' }}>Affiliates</p>
+                    <p style={{ fontFamily: "'Playfair Display', serif", color: '#8b5cf6', margin: 0, fontSize: '36px', fontWeight: '600' }}>{results.length}</p>
+                  </div>
+                </div>
+
+                {/* Warning if total is 0 */}
+                {totalCommission === 0 && (
+                  <div style={{ background: 'rgba(239, 68, 68, 0.1)', border: '1px solid rgba(239, 68, 68, 0.3)', borderRadius: '12px', padding: '16px 20px', marginBottom: '24px', display: 'flex', alignItems: 'center', gap: '12px' }}>
+                    <span style={{ fontSize: '20px' }}>🚨</span>
+                    <p style={{ color: '#f87171', fontSize: '14px', margin: 0 }}>
+                      <strong>Total is $0.00</strong> — You may have uploaded the wrong files. Check that you exported from the Sales tab in Hyros and the Affiliates tab in Kajabi.
+                    </p>
+                  </div>
+                )}
+
+                {/* Table */}
+                <div style={{ overflowX: 'auto' }}>
+                  <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+                    <thead>
+                      <tr style={{ borderBottom: '1px solid var(--border-light)' }}>
+                        <th style={{ padding: '14px 16px', textAlign: 'left', color: 'var(--text-muted)', fontWeight: '500', fontSize: '13px', textTransform: 'uppercase', letterSpacing: '0.5px' }}>Name</th>
+                        <th style={{ padding: '14px 16px', textAlign: 'right', color: 'var(--text-muted)', fontWeight: '500', fontSize: '13px', textTransform: 'uppercase', letterSpacing: '0.5px' }}>Hyros</th>
+                        <th style={{ padding: '14px 16px', textAlign: 'right', color: 'var(--text-muted)', fontWeight: '500', fontSize: '13px', textTransform: 'uppercase', letterSpacing: '0.5px' }}>5%</th>
+                        <th style={{ padding: '14px 16px', textAlign: 'right', color: 'var(--text-muted)', fontWeight: '500', fontSize: '13px', textTransform: 'uppercase', letterSpacing: '0.5px' }}>Kajabi</th>
+                        <th style={{ padding: '14px 16px', textAlign: 'right', color: 'var(--text-muted)', fontWeight: '500', fontSize: '13px', textTransform: 'uppercase', letterSpacing: '0.5px' }}>25%</th>
+                        <th style={{ padding: '14px 16px', textAlign: 'right', color: 'var(--text-muted)', fontWeight: '500', fontSize: '13px', textTransform: 'uppercase', letterSpacing: '0.5px' }}>Total</th>
+                        <th style={{ padding: '14px 16px', textAlign: 'left', color: 'var(--text-muted)', fontWeight: '500', fontSize: '13px', textTransform: 'uppercase', letterSpacing: '0.5px' }}>Email</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {results.map((row, i) => (
+                        <tr key={i} style={{ borderBottom: '1px solid var(--border)' }}>
+                          <td style={{ padding: '18px 16px', fontWeight: '600' }}>{row.name}</td>
+                          <td style={{ padding: '18px 16px', textAlign: 'right', color: 'var(--text-secondary)' }}>{row.hyrosSales}</td>
+                          <td style={{ padding: '18px 16px', textAlign: 'right', color: '#3b82f6' }}>{formatCurrency(row.hyrosCommission)}</td>
+                          <td style={{ padding: '18px 16px', textAlign: 'right', color: 'var(--text-secondary)' }}>{row.kajabiSales}</td>
+                          <td style={{ padding: '18px 16px', textAlign: 'right', color: '#8b5cf6' }}>{formatCurrency(row.kajabiCommission)}</td>
+                          <td style={{ padding: '18px 16px', textAlign: 'right', fontWeight: '700', color: 'var(--accent)' }}>{formatCurrency(row.totalCommission)}</td>
+                          <td style={{ padding: '18px 16px', color: 'var(--text-muted)', fontSize: '14px' }}>{row.email || '—'}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+
+                {/* Buttons */}
+                <div style={{ marginTop: '32px', display: 'flex', gap: '16px', justifyContent: 'center', flexWrap: 'wrap' }}>
+                  <button onClick={exportCSV} style={{ background: 'linear-gradient(135deg, #ff6b35 0%, #f7931e 100%)', border: 'none', borderRadius: '12px', padding: '16px 40px', color: '#fff', fontSize: '15px', fontWeight: '600', cursor: 'pointer', boxShadow: '0 4px 24px rgba(255, 107, 53, 0.3)', transition: 'all 0.2s ease' }}>
+                    Export CSV
+                  </button>
+                  <button onClick={resetCalculator} style={{ background: 'transparent', border: '1px solid var(--border-light)', borderRadius: '12px', padding: '16px 32px', color: 'var(--text-secondary)', fontSize: '15px', fontWeight: '500', cursor: 'pointer', transition: 'all 0.2s ease' }}>
+                    Start Over
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* Empty State */}
+            {!results && (
+              <div style={{ textAlign: 'center', padding: '60px 20px', color: 'var(--text-muted)' }}>
+                <p style={{ fontSize: '16px' }}>Upload both files to calculate commissions</p>
+              </div>
+            )}
+
+            {/* Footer */}
+            <div style={{ textAlign: 'center', marginTop: '60px', paddingTop: '24px', borderTop: '1px solid var(--border)', color: 'var(--text-muted)', fontSize: '13px' }}>
+              © 2026 Stay Viral SV Group LLC. Internal tool.
+            </div>
+          </div>
+        </div>
+      );
+    };
+
+    ReactDOM.createRoot(document.getElementById('root')).render(<CommissionCalculator />);
+  </script>
+</body>
+</html>
